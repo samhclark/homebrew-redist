@@ -37,8 +37,6 @@ archive to building the host-side software from pinned source:
   installs `libkrunfw.so.5.5.0` with stable SONAME symlinks. On macOS arm64, it
   cross-builds the arm64 Linux guest kernel and compiles the generated bundle
   into a Mach-O dylib.
-- The Makefile's macOS path has been updated to use the same source build
-  instead of copying the upstream release dylib.
 - The source-built dylib uses `@rpath/libkrunfw.5.dylib`, is ad-hoc signed,
   and preserves that install name through bottle relocation.
 
@@ -193,35 +191,24 @@ The main `smolvm` Formula now depends on `smolvm-libkrunfw` on all supported
 platforms and links the dependency's version-stable `opt_lib` library into
 `libexec/lib`.
 
-## Reproducing after a reboot
+## Local developer workflow
 
-Nothing needed for the build now lives under `/tmp`. The developer workflow
-uses `.build/`, which is ignored by Git.
+The Formulae are the authoritative build implementation. The Makefile is a
+set of thin wrappers around `brew` plus the maintainer smoke tests; it has no
+parallel build of its own. Generated state (Homebrew cache for
+`formula-check`, the Vulkan image ID file) lives under `.build/`, which is
+ignored by Git and removed by `make clean`.
 
-Install the known Homebrew dependencies:
+Install the known Homebrew dependencies, then build and verify:
 
 ```sh
 brew bundle --file=Brewfile
+make build          # brew reinstall --build-from-source samhclark/redist/smolvm
+make check          # brew linkage --test plus the smolvm GPU-runtime preflight
 ```
 
-Recreate the manual build:
-
-```sh
-make build
-make check
-```
-
-The Makefile downloads and verifies every pinned archive needed on the current
-platform, extracts sources, applies the source compatibility and guest-kernel
-config changes, builds the host stack, and places a distribution-like result
-under `.build/stage`. Linux includes GPU support; macOS remains CPU-only.
-
-Use `make clean` before retrying after changing a pin or build patch. The
-Makefile uses stamp files and will otherwise retain the previous prepared
-source tree.
-
-The manual Makefile is primarily a diagnostic and handoff tool. The Formula
-remains the authoritative packaging implementation.
+`make build` accepts `FORMULA=<name>` to build one of the other Formulae from
+source. Linux builds include GPU support; macOS remains CPU-only.
 
 `make formula-check` styles the local Formula, then compares it with the
 Formula in `brew --repo samhclark/redist` before running audit and test. If
@@ -426,23 +413,20 @@ For an actual new release:
    ```
 
 2. Update the smolvm URL/version/hash, pinned libkrun revision/hash, and
-   per-platform runtime archive hashes in `Formula/smolvm.rb` and `Makefile`.
-   Update the pinned libkrunfw revision/hash and kernel version/hash in
-   `Formula/smolvm-libkrunfw.rb` and `Makefile`.
+   per-platform runtime archive hashes in `Formula/smolvm.rb`. Update the
+   pinned libkrunfw revision/hash and kernel version/hash in
+   `Formula/smolvm-libkrunfw.rb`.
 3. Use the exact tag's `Cargo.lock` when upstream includes one. If a future tag
    omits it, generate a fresh lockfile from that exact tag and review
    dependency changes before committing.
-4. Recheck every source patch in the Formula and Makefile. Remove patches that
-   upstream fixed, and fail explicitly if an expected replacement no longer
-   matches.
+4. Recheck every source patch in the Formulae. Remove patches that upstream
+   fixed, and fail explicitly if an expected replacement no longer matches.
 5. Run the local source and Formula checks:
 
    ```sh
    brew bundle --file=Brewfile
-   make clean
    make build
    make check
-   brew reinstall --build-from-source samhclark/redist/smolvm
    make formula-check
    make smoke-installed
    make smoke-gpu-installed
