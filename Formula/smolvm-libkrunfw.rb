@@ -6,6 +6,14 @@ class SmolvmLibkrunfw < Formula
   sha256 "0b1c9cb0e4c01dc9bcdf3c9cec8e32f551e8cc5532d1a086336ffbddb69efbc6"
   license all_of: ["LGPL-2.1-only", "GPL-2.0-only"]
 
+  bottle do
+    root_url "https://github.com/samhclark/homebrew-redist/releases/download/smolvm-libkrunfw-5.5.0"
+    rebuild 1
+    sha256 cellar: :any_skip_relocation, arm64_tahoe:  "058f0f3c0431c589bbcadc2584d7a551e12059a7f636a192e67d6af8ecb43191"
+    sha256 cellar: :any_skip_relocation, arm64_linux:  "da50024794fe9ef3ac248540a5a73161d34614317ba0771151fe61f33e3bd3f6"
+    sha256 cellar: :any_skip_relocation, x86_64_linux: "5cfe48496379cf33860e05c42bd1f137ededd4f2e4c0b97c340fdaf7186d111d"
+  end
+
   depends_on "bc" => :build
   depends_on "bison" => :build
   depends_on "cpio" => :build
