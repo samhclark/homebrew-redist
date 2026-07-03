@@ -7,12 +7,7 @@ on:
         description: Formula to publish, or changed to publish every Formula present in the run
         required: false
         default: changed
-        type: choice
-        options:
-          - changed
-          - smolvm
-          - smolvm-libkrunfw
-          - smolvm-virglrenderer
+        type: string
       run_id:
         description: Successful Homebrew workflow run ID containing the bottles
         required: true
