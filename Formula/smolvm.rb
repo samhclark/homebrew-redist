@@ -5,6 +5,14 @@ class Smolvm < Formula
   sha256 "3e5904cb16cbb363531107d7f8872cc770e2368a1ebcbfe4d63b92517594c877"
   license all_of: ["Apache-2.0", "LGPL-2.1-only", "GPL-2.0-only"]
 
+  bottle do
+    root_url "https://github.com/samhclark/homebrew-redist/releases/download/smolvm-1.3.8"
+    rebuild 1
+    sha256               arm64_tahoe:  "6bf8eb7af031f6a4e941acc1a4667b38a3518c6f0956be2eb6ac442f03ac9bac"
+    sha256 cellar: :any, arm64_linux:  "a364a8c402836319a4b69aa3d22be137fcedda2b9f9cfcc1f94b80af698d550e"
+    sha256 cellar: :any, x86_64_linux: "944aaa7939133446a94c8f4e75870ca6e04387f2af482a537fa8d5055361b778"
+  end
+
   depends_on "e2fsprogs" => :build
   depends_on "pkgconf" => :build
   depends_on "rust" => :build
