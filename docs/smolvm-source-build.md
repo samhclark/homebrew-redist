@@ -340,34 +340,28 @@ docs-only changes, and workflow-only changes do not rebuild smolvm. Pull
 requests and pushes build only the Formulae whose non-bottle inputs changed.
 Manual dispatches default to every bottled Formula, but can select one Formula
 with `formula=smolvm`, `formula=smolvm-libkrunfw`, or
-`formula=smolvm-virglrenderer`. Each Formula job checks tap syntax, builds from
-source, runs the Formula test, and retains platform-specific bottles as
-seven-day workflow artifacts. On Linux, the smolvm Formula test loads libkrun
-and asserts that its GPU feature is enabled.
+`formula=smolvm-virglrenderer`. The detection job also emits the platform
+matrix, so each platform job only runs when at least one of its Formulae
+changed.
 
-Automatic runs skip `smolvm` when one of its bottled tap dependencies,
-`smolvm-libkrunfw` or `smolvm-virglrenderer`, changed in the same run.
-Homebrew's `brew test-bot` refuses to bottle `smolvm` until those dependency
-bottles are already compatible and published, so the dependency run must be
-published first. After publishing the dependency bottles, manually dispatch
-`tests.yml` with `formula=smolvm` to create the dependent bottles.
+Each platform runs a single `brew test-bot --only-formulae` invocation with
+every changed Formula. test-bot builds them in dependency order and accepts
+bottles built earlier in the same run as compatible, so a run that changes
+`smolvm` together with `smolvm-libkrunfw` or `smolvm-virglrenderer` builds
+the dependency bottles first and then builds `smolvm` against them — all
+bottles come from the one run. The job checks tap syntax, builds from source,
+runs each Formula test, and retains platform-specific bottles as seven-day
+workflow artifacts. On Linux, the smolvm Formula test loads libkrun and
+asserts that its GPU feature is enabled.
 
 The test workflow deliberately has read-only repository permissions.
 
-`.github/workflows/release-bottles.yml` is the normal bottle release entry
-point. It takes the successful `tests.yml` run ID, downloads that run's bottle
-artifacts, publishes every Formula represented by those artifacts, and, when
-needed, runs the second `smolvm` phase after publishing its bottled tap
-dependencies. It uses `workflow_dispatch` to call the lower-level test and
-publish workflows, so it can chain those workflows with the repository's
-standard `GITHUB_TOKEN`.
-
-`.github/workflows/publish.yml` is the lower-level workflow that publishes
-bottle artifacts from a selected successful test run. The default
+`.github/workflows/publish.yml` is the bottle release entry point. It
+publishes bottle artifacts from a selected successful test run. The default
 `formula=changed` mode publishes every Formula represented by that run's bottle
 artifacts, in dependency order: `smolvm-virglrenderer`, `smolvm-libkrunfw`,
-then `smolvm`. A specific Formula can still be selected for a focused republish
-or for the second `smolvm` phase. The workflow:
+then `smolvm`. A specific Formula can still be selected for a focused
+republish. The workflow:
 
 1. Confirms the run used `tests.yml`, succeeded on `main`, and is an ancestor
    of the current revision.
@@ -387,31 +381,13 @@ Release within the test artifacts' seven-day retention window:
 
 ```sh
 gh run list --workflow tests.yml --branch main --status success --limit 5
-gh workflow run release-bottles.yml -f run_id=<run-id>
+gh workflow run publish.yml -f run_id=<run-id>
 gh run watch
 ```
 
-This is the preferred path for ordinary Formula updates, including updates
-where `smolvm` and one of its bottled tap dependencies changed together. The
-release workflow first publishes the dependency bottles available in the
-initial run, then dispatches `tests.yml` with `formula=smolvm`, waits for that
-run to pass, and publishes the resulting `smolvm` bottles.
-
 Use `-f formula=smolvm`, `-f formula=smolvm-libkrunfw`, or
-`-f formula=smolvm-virglrenderer` with `release-bottles.yml` only when
-intentionally releasing one Formula from the run.
-
-Use `publish.yml` directly only for focused recovery or debugging. When doing
-the two-phase sequence manually, publish the dependency bottles from the
-successful automatic run first, then build and publish `smolvm` from a second
-run:
-
-```sh
-gh workflow run publish.yml -f run_id=<dependency-run-id>
-gh workflow run tests.yml -f formula=smolvm
-gh run list --workflow tests.yml --branch main --status success --limit 5
-gh workflow run publish.yml -f run_id=<smolvm-run-id> -f formula=smolvm
-```
+`-f formula=smolvm-virglrenderer` with `publish.yml` only when intentionally
+releasing one Formula from the run.
 
 The workflow's `GITHUB_TOKEN` needs the repository's normal `contents: write`
 permission. The manual dispatch and source checks prevent routine pushes from
@@ -475,15 +451,14 @@ For an actual new release:
    ```
 
 6. Push the version update and wait for `tests.yml` to pass on Linux x86_64,
-   Linux arm64, and macOS arm64 for the changed Formulae. Inspect all generated
-   bottles. If `smolvm` and one of its bottled tap dependencies changed
-   together, the automatic run builds the dependency bottles first and skips
-   `smolvm`; `release-bottles.yml` handles the follow-up `smolvm` test and
-   publish phase after those dependency bottles are published.
+   Linux arm64, and macOS arm64 for the changed Formulae. Each platform builds
+   every changed Formula in dependency order in a single test-bot run, so the
+   run contains all the bottles, including `smolvm` built against its updated
+   tap dependencies.
 7. Release the successful bottle run within seven days:
 
    ```sh
-   gh workflow run release-bottles.yml -f run_id=<successful-tests-run-id>
+   gh workflow run publish.yml -f run_id=<successful-tests-run-id>
    ```
 
 8. Pull Homebrew's generated bottle-block commit or commits, reinstall normally, confirm
