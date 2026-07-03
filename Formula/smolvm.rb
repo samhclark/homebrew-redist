@@ -158,12 +158,16 @@ class Smolvm < Formula
     rust_target = Hardware::CPU.arm? ? "aarch64-unknown-linux-musl" : "x86_64-unknown-linux-musl"
     zig_target = Hardware::CPU.arm? ? "aarch64-linux-musl" : "x86_64-linux-musl"
     linker = buildpath.parent/"zig-cc"
+    # Rust names the C runtime startup objects for the linker to resolve, but
+    # Homebrew's Rust ships no musl self-contained objects; drop them so Zig
+    # provides its own. x86_64 links static-PIE (rcrt1.o, crtbeginS.o) while
+    # aarch64 links non-PIE (crt1.o, crtbegin.o), so filter both spellings.
     linker.write <<~SH
       #!/bin/sh
       set -eu
       for arg do
         case "$arg" in
-          rcrt1.o|crti.o|crtbeginS.o|crtendS.o|crtn.o|-nostartfiles) ;;
+          crt1.o|rcrt1.o|crti.o|crtn.o|crtbegin.o|crtbeginS.o|crtend.o|crtendS.o|-nostartfiles) ;;
           *) set -- "$@" "$arg" ;;
         esac
         shift
