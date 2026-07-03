@@ -142,6 +142,25 @@ jobs:
       - name: Build and test ${{ matrix.formulae }}
         run: brew test-bot --only-formulae --testing-formulae=${{ matrix.formulae }} --fail-fast
 
+      # test-bot ignores build failures for formulae without a published
+      # bottle at the current version, so a green step does not prove every
+      # Formula built. Require a bottle from each tested Formula.
+      - name: Verify a bottle exists for every tested formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          IFS=, read -r -a formulae <<< "${{ matrix.formulae }}"
+          for formula in "${formulae[@]}"; do
+            if compgen -G "$formula--*.bottle.json" > /dev/null; then
+              printf 'found bottle JSON for %s\n' "$formula"
+            else
+              printf 'no bottle was built for %s\n' "$formula" >&2
+              failed=1
+            fi
+          done
+          exit "$failed"
+
       - name: Upload bottles
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
