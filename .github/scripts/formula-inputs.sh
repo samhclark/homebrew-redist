@@ -1,30 +1,69 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-FORMULAS=(smolvm-virglrenderer smolvm-libkrunfw smolvm)
+# The Formula files are the registry. Formulae are discovered from
+# Formula/*.rb in the working tree, dependency order comes from their in-tap
+# depends_on lines, and bottle platforms come from their depends_on :linux
+# or :macos requirements. Run from the repository root.
 
 formula_path() {
-  case "$1" in
-    smolvm) printf '%s\n' "Formula/smolvm.rb" ;;
-    smolvm-libkrunfw) printf '%s\n' "Formula/smolvm-libkrunfw.rb" ;;
-    smolvm-virglrenderer) printf '%s\n' "Formula/smolvm-virglrenderer.rb" ;;
-    *)
-      printf 'unknown formula: %s\n' "$1" >&2
-      return 1
-      ;;
-  esac
+  if [[ ! -f "Formula/$1.rb" ]]; then
+    printf 'unknown formula: %s\n' "$1" >&2
+    return 1
+  fi
+  printf 'Formula/%s.rb\n' "$1"
 }
 
+tap_dependencies() {
+  local dep
+  while IFS= read -r dep; do
+    if [[ -f "Formula/$dep.rb" ]]; then
+      printf '%s\n' "$dep"
+    fi
+  done < <(sed -n 's/^[[:space:]]*depends_on "\([^"]*\)".*/\1/p' "Formula/$1.rb")
+}
+
+# Lists every Formula in the tap, dependencies before their dependents.
+all_formulas() {
+  local paths=(Formula/*.rb)
+  if [[ ! -e "${paths[0]}" ]]; then
+    printf 'no Formula/*.rb files found; run from the repository root\n' >&2
+    return 1
+  fi
+
+  local path name dep
+  for path in "${paths[@]}"; do
+    name="$(basename "$path" .rb)"
+    printf '%s %s\n' "$name" "$name"
+    while IFS= read -r dep; do
+      printf '%s %s\n' "$dep" "$name"
+    done < <(tap_dependencies "$name")
+  done | tsort
+}
+
+mapfile -t FORMULAS < <(all_formulas)
+if [[ "${#FORMULAS[@]}" -eq 0 ]]; then
+  printf 'no formulas discovered\n' >&2
+  exit 1
+fi
+
 formula_expected_tags() {
-  case "$1" in
-    smolvm) printf '%s\n' "arm64_linux arm64_tahoe x86_64_linux" ;;
-    smolvm-libkrunfw) printf '%s\n' "arm64_linux arm64_tahoe x86_64_linux" ;;
-    smolvm-virglrenderer) printf '%s\n' "arm64_linux x86_64_linux" ;;
-    *)
-      printf 'unknown formula: %s\n' "$1" >&2
-      return 1
-      ;;
-  esac
+  local path
+  local tags=()
+  path="$(formula_path "$1")"
+
+  if ! grep -Eq '^[[:space:]]*depends_on :macos([[:space:]]|$)' "$path"; then
+    tags+=(arm64_linux x86_64_linux)
+  fi
+  if ! grep -Eq '^[[:space:]]*depends_on :linux([[:space:]]|$)' "$path"; then
+    tags+=(arm64_tahoe)
+  fi
+  if [[ "${#tags[@]}" -eq 0 ]]; then
+    printf '%s declares no supported bottle platform\n' "$1" >&2
+    return 1
+  fi
+
+  printf '%s\n' "${tags[@]}" | sort | xargs
 }
 
 formula_expected_count() {
@@ -133,6 +172,14 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     changed)
       changed_formulas "$2" "$3"
       ;;
+    dispatch)
+      if [[ "$2" == "all" ]]; then
+        printf '%s\n' "${FORMULAS[@]}"
+      else
+        formula_path "$2" >/dev/null
+        printf '%s\n' "$2"
+      fi
+      ;;
     expected-count)
       formula_expected_count "$2"
       ;;
@@ -142,6 +189,9 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     input-changed)
       formula_input_changed "$2" "$3" "$4"
       ;;
+    list)
+      printf '%s\n' "${FORMULAS[@]}"
+      ;;
     matrix)
       shift
       test_matrix "$@"
@@ -150,7 +200,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
       formula_path "$2"
       ;;
     *)
-      printf 'usage: %s {changed|expected-count|expected-tags|input-changed|matrix|path} ...\n' "$0" >&2
+      printf 'usage: %s {changed|dispatch|expected-count|expected-tags|input-changed|list|matrix|path} ...\n' "$0" >&2
       exit 2
       ;;
   esac

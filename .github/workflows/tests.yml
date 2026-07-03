@@ -11,12 +11,7 @@ on:
         description: Formula to test, or all to test every bottled Formula
         required: false
         default: all
-        type: choice
-        options:
-          - all
-          - smolvm
-          - smolvm-libkrunfw
-          - smolvm-virglrenderer
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -48,20 +43,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          formulas=()
+          # Command substitution, not process substitution, so a failure in
+          # the script fails this step instead of yielding an empty list.
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            case "$FORMULA" in
-              all)
-                formulas=(smolvm-virglrenderer smolvm-libkrunfw smolvm)
-                ;;
-              smolvm | smolvm-libkrunfw | smolvm-virglrenderer)
-                formulas=("$FORMULA")
-                ;;
-              *)
-                printf 'unknown formula input: %s\n' "$FORMULA" >&2
-                exit 2
-                ;;
-            esac
+            detected="$(bash .github/scripts/formula-inputs.sh dispatch "$FORMULA")"
           else
             if [[ "${{ github.event_name }}" == "pull_request" ]]; then
               base="${{ github.event.pull_request.base.sha }}"
@@ -72,7 +57,12 @@ jobs:
               fi
             fi
 
-            mapfile -t formulas < <(bash .github/scripts/formula-inputs.sh changed "$base" "$GITHUB_SHA")
+            detected="$(bash .github/scripts/formula-inputs.sh changed "$base" "$GITHUB_SHA")"
+          fi
+
+          formulas=()
+          if [[ -n "$detected" ]]; then
+            mapfile -t formulas <<< "$detected"
           fi
 
           formulas_csv="$(IFS=,; printf '%s' "${formulas[*]}")"
@@ -141,6 +131,25 @@ jobs:
 
       - name: Build and test ${{ matrix.formulae }}
         run: brew test-bot --only-formulae --testing-formulae=${{ matrix.formulae }} --fail-fast
+
+      # test-bot ignores build failures for formulae without a published
+      # bottle at the current version, so a green step does not prove every
+      # Formula built. Require a bottle from each tested Formula.
+      - name: Verify a bottle exists for every tested formula
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          IFS=, read -r -a formulae <<< "${{ matrix.formulae }}"
+          for formula in "${formulae[@]}"; do
+            if compgen -G "$formula--*.bottle.json" > /dev/null; then
+              printf 'found bottle JSON for %s\n' "$formula"
+            else
+              printf 'no bottle was built for %s\n' "$formula" >&2
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Upload bottles
         if: always()
