@@ -70,12 +70,14 @@ class Smolvm < Formula
     # Homebrew's Rust ships no musl self-contained objects; drop them so Zig
     # provides its own. x86_64 links static-PIE (rcrt1.o, crtbeginS.o) while
     # aarch64 links non-PIE (crt1.o, crtbegin.o), so filter both spellings.
+    # Zig also rejects Rust's aarch64 GNU linker flag for Cortex-A53 erratum 843419.
     linker.write <<~SH
       #!/bin/sh
       set -eu
       for arg do
         case "$arg" in
           crt1.o|rcrt1.o|crti.o|crtn.o|crtbegin.o|crtbeginS.o|crtend.o|crtendS.o|-nostartfiles) ;;
+          -Wl,--fix-cortex-a53-843419) ;;
           *) set -- "$@" "$arg" ;;
         esac
         shift
