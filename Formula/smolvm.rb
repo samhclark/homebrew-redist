@@ -194,6 +194,8 @@ class Smolvm < Formula
     assert_match "smolvm", shell_output("#{bin}/smolvm --help")
     assert_match "./usr/local/bin/smolvm-agent", shell_output("tar -tf #{libexec}/agent-rootfs.tar")
     assert_match "./sbin/init", shell_output("tar -tf #{libexec}/agent-rootfs.tar")
+    require "fiddle"
+
     if OS.linux?
       assert_path_exists libexec/"lib/libepoxy.so.0"
       assert_path_exists libexec/"lib/libvirglrenderer.so.1"
@@ -205,7 +207,6 @@ class Smolvm < Formula
                    libkrunfw.realpath
 
       ENV.prepend_path "LD_LIBRARY_PATH", libexec/"lib"
-      require "fiddle"
       libkrun = Fiddle.dlopen(libexec/"lib/libkrun.so")
       has_feature = Fiddle::Function.new(
         libkrun["krun_has_feature"],
@@ -215,6 +216,10 @@ class Smolvm < Formula
       assert_equal 1, has_feature.call(2) # KRUN_FEATURE_GPU
       assert_equal 1, has_feature.call(4) # KRUN_FEATURE_INPUT
     else
+      system "codesign", "--verify", libexec/"smolvm-bin"
+      libkrun = Fiddle.dlopen(libexec/"lib/libkrun.dylib")
+      assert_operator libkrun["krun_create_ctx"], :>, 0
+
       libkrunfw = libexec/"lib/libkrunfw.5.dylib"
       assert_predicate libkrunfw, :symlink?
       assert_equal (formula_opt_lib("smolvm-libkrunfw")/"libkrunfw.5.dylib").realpath,

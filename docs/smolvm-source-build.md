@@ -62,7 +62,8 @@ Formula in `brew --repo samhclark/redist` before running audit and test. If
 the target reports a mismatch, sync the registered tap checkout first
 (`git -C "$(brew --repo samhclark/redist)" pull --ff-only`).
 
-After installing or upgrading on a KVM-capable host, run the smoke tests.
+After installing or upgrading, run the boot smoke test on a Linux host with
+KVM or an Apple Silicon Mac with Hypervisor.framework available.
 They live in `scripts/smoke.sh`, which documents the overridable knobs
 (binary path, timeouts, images); overrides can be set in the environment or
 as make arguments.
@@ -76,6 +77,10 @@ the `smolvm-boot-smoke-ok` marker. On Linux it first verifies the render
 server, libkrun's GPU feature, and `/dev/kvm` access. No OCI pull or guest
 networking is involved, and guest cache/data state is isolated under a
 temporary home.
+
+On macOS, Homebrew's formula test checks the CLI signature and loads the
+packaged libkrun dylib. Run the boot smoke test on a Mac to verify that the
+installed CLI can launch a guest through Hypervisor.framework.
 
 ```sh
 make smoke-gpu-installed
