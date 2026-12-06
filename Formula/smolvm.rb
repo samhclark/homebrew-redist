@@ -61,12 +61,79 @@ class Smolvm < Formula
 
     libdir = libexec/"lib"
     libdir.mkpath
-    init_krun = build_init
-    build_libkrun(init_krun, libdir)
+
+    libkrun = buildpath.parent/"libkrun"
+    rust_target = Hardware::CPU.arm? ? "aarch64-unknown-linux-musl" : "x86_64-unknown-linux-musl"
+    zig_target = Hardware::CPU.arm? ? "aarch64-linux-musl" : "x86_64-linux-musl"
+    linker = buildpath.parent/"zig-cc"
+    # Rust names the C runtime startup objects for the linker to resolve, but
+    # Homebrew's Rust ships no musl self-contained objects; drop them so Zig
+    # provides its own. x86_64 links static-PIE (rcrt1.o, crtbeginS.o) while
+    # aarch64 links non-PIE (crt1.o, crtbegin.o), so filter both spellings.
+    linker.write <<~SH
+      #!/bin/sh
+      set -eu
+      for arg do
+        case "$arg" in
+          crt1.o|rcrt1.o|crti.o|crtn.o|crtbegin.o|crtbeginS.o|crtend.o|crtendS.o|-nostartfiles) ;;
+          *) set -- "$@" "$arg" ;;
+        esac
+        shift
+      done
+      exec "#{formula_opt_bin("zig")}/zig" cc -target "#{zig_target}" "$@"
+    SH
+    chmod 0755, linker
+
+    target_dir = buildpath.parent/"libkrun-init-target"
+    target_key = rust_target.upcase.tr("-", "_")
+    linker_env = "CARGO_TARGET_#{target_key}_LINKER"
+    ENV["ZIG_GLOBAL_CACHE_DIR"] = buildpath.parent/"zig-global-cache"
+    ENV["ZIG_LOCAL_CACHE_DIR"] = buildpath.parent/"zig-local-cache"
+    # The VMM exposes a baseline guest CPU even when Homebrew tunes for the host.
+    with_env("HOMEBREW_RUSTFLAGS" => nil, "RUSTC_BOOTSTRAP" => "1", linker_env => linker) do
+      build_krun_crate libkrun, "krun-init", "-Z", "build-std=std,panic_abort",
+                       "--target", rust_target, "--target-dir", target_dir
+    end
+
+    init_krun = target_dir/rust_target/"release/krun-init"
+    init_description = Utils.safe_popen_read("file", "-b", init_krun)
+    valid_init = init_description.include?("ELF") && init_description.include?("statically linked")
+    raise "krun-init must be a static Linux executable: #{init_description}" unless valid_init
+
+    ENV["KRUN_INIT_BINARY_PATH"] = init_krun
+    features = "blk,net"
+    build_env = {}
+    if OS.linux?
+      virglrenderer = Formula["smolvm-virglrenderer"]
+      ENV.prepend_path "PKG_CONFIG_PATH", virglrenderer.opt_lib/"pkgconfig"
+      ENV.prepend_path "LIBRARY_PATH", virglrenderer.opt_lib
+      build_env["LIBCLANG_PATH"] = formula_opt_lib("llvm")
+      build_env["RUSTFLAGS"] = [ENV["RUSTFLAGS"], "-C relro-level=partial"].compact.join(" ")
+      features += ",gpu,input"
+    end
+
+    with_env(build_env) do
+      build_krun_crate libkrun, "libkrun", "--features", features
+    end
+
+    if OS.mac?
+      libdir.install libkrun/"target/release/libkrun.dylib"
+    else
+      libdir.install libkrun/"target/release/libkrun.so"
+      libdir.install_symlink "libkrun.so" => "libkrun.so.2"
+    end
 
     if OS.linux?
-      install_linux_gpu_runtime(libdir)
-      install_linux_libkrunfw(libdir)
+      libdir.install_symlink formula_opt_lib("bzip2")/"libbz2.so.1.0"
+      libdir.install_symlink formula_opt_lib("libepoxy")/"libepoxy.so.0"
+      libdir.install_symlink virglrenderer.opt_lib/"libvirglrenderer.so.1"
+      libdir.install_symlink virglrenderer.opt_libexec/"virgl_render_server"
+
+      libkrunfw = Formula["smolvm-libkrunfw"]
+      versioned_library = "libkrunfw.so.#{libkrunfw.version}"
+      libdir.install_symlink libkrunfw.opt_lib/versioned_library
+      libdir.install_symlink versioned_library => "libkrunfw.so.5"
+      libdir.install_symlink "libkrunfw.so.5" => "libkrunfw.so"
     else
       libdir.install_symlink formula_opt_lib("smolvm-libkrunfw")/"libkrunfw.5.dylib"
       libdir.install_symlink "libkrunfw.5.dylib" => "libkrunfw.dylib"
@@ -159,91 +226,10 @@ class Smolvm < Formula
 
   private
 
-  def build_init
-    libkrun = buildpath.parent/"libkrun"
-    rust_target = Hardware::CPU.arm? ? "aarch64-unknown-linux-musl" : "x86_64-unknown-linux-musl"
-    zig_target = Hardware::CPU.arm? ? "aarch64-linux-musl" : "x86_64-linux-musl"
-    linker = buildpath.parent/"zig-cc"
-    # Rust names the C runtime startup objects for the linker to resolve, but
-    # Homebrew's Rust ships no musl self-contained objects; drop them so Zig
-    # provides its own. x86_64 links static-PIE (rcrt1.o, crtbeginS.o) while
-    # aarch64 links non-PIE (crt1.o, crtbegin.o), so filter both spellings.
-    linker.write <<~SH
-      #!/bin/sh
-      set -eu
-      for arg do
-        case "$arg" in
-          crt1.o|rcrt1.o|crti.o|crtn.o|crtbegin.o|crtbeginS.o|crtend.o|crtendS.o|-nostartfiles) ;;
-          *) set -- "$@" "$arg" ;;
-        esac
-        shift
-      done
-      exec "#{formula_opt_bin("zig")}/zig" cc -target "#{zig_target}" "$@"
-    SH
-    chmod 0755, linker
-
-    target_dir = buildpath.parent/"libkrun-init-target"
-    linker_env = "CARGO_TARGET_#{rust_target.upcase.tr("-", "_")}_LINKER"
-    ENV["ZIG_GLOBAL_CACHE_DIR"] = buildpath.parent/"zig-global-cache"
-    ENV["ZIG_LOCAL_CACHE_DIR"] = buildpath.parent/"zig-local-cache"
-    # The VMM exposes a baseline guest CPU even when Homebrew tunes for the host.
-    with_env("HOMEBREW_RUSTFLAGS" => nil, "RUSTC_BOOTSTRAP" => "1", linker_env => linker) do
-      cd libkrun do
-        system "cargo", "build", "--release", "--locked", "-Z", "build-std=std,panic_abort",
-                        "--target", rust_target, "--target-dir", target_dir, "-p", "krun-init"
-      end
+  def build_krun_crate(source, package, *args)
+    cd source do
+      system "cargo", "build", "--release", "--locked", "-p", package, *args
     end
-
-    init_krun = target_dir/rust_target/"release/krun-init"
-    init_description = Utils.safe_popen_read("file", "-b", init_krun)
-    valid_init = init_description.include?("ELF") && init_description.include?("statically linked")
-    raise "krun-init must be a static Linux executable: #{init_description}" unless valid_init
-
-    init_krun
-  end
-
-  def build_libkrun(init_krun, libdir)
-    libkrun = buildpath.parent/"libkrun"
-    ENV["KRUN_INIT_BINARY_PATH"] = init_krun
-    features = "blk,net"
-    build_env = {}
-    if OS.linux?
-      virglrenderer = Formula["smolvm-virglrenderer"]
-      ENV.prepend_path "PKG_CONFIG_PATH", virglrenderer.opt_lib/"pkgconfig"
-      ENV.prepend_path "LIBRARY_PATH", virglrenderer.opt_lib
-      build_env["LIBCLANG_PATH"] = formula_opt_lib("llvm")
-      build_env["RUSTFLAGS"] = [ENV["RUSTFLAGS"], "-C relro-level=partial"].compact.join(" ")
-      features += ",gpu,input"
-    end
-
-    with_env(build_env) do
-      cd libkrun do
-        system "cargo", "build", "--release", "--locked", "-p", "libkrun", "--features", features
-      end
-    end
-
-    if OS.mac?
-      libdir.install libkrun/"target/release/libkrun.dylib"
-    else
-      libdir.install libkrun/"target/release/libkrun.so"
-      libdir.install_symlink "libkrun.so" => "libkrun.so.2"
-    end
-  end
-
-  def install_linux_gpu_runtime(libdir)
-    virglrenderer = Formula["smolvm-virglrenderer"]
-    libdir.install_symlink formula_opt_lib("bzip2")/"libbz2.so.1.0"
-    libdir.install_symlink formula_opt_lib("libepoxy")/"libepoxy.so.0"
-    libdir.install_symlink virglrenderer.opt_lib/"libvirglrenderer.so.1"
-    libdir.install_symlink virglrenderer.opt_libexec/"virgl_render_server"
-  end
-
-  def install_linux_libkrunfw(libdir)
-    libkrunfw = Formula["smolvm-libkrunfw"]
-    versioned_library = "libkrunfw.so.#{libkrunfw.version}"
-    libdir.install_symlink libkrunfw.opt_lib/versioned_library
-    libdir.install_symlink versioned_library => "libkrunfw.so.5"
-    libdir.install_symlink "libkrunfw.so.5" => "libkrunfw.so"
   end
 
   def create_disk_template(filename, label, virtual_size_gib)
