@@ -13,7 +13,7 @@ The tap packages smolvm, an OCI-native microVM runtime, built from pinned
 source rather than upstream binary archives. Three Formulae split the work:
 
 - `Formula/smolvm.rb` builds the smolvm CLI and the smol-machines libkrun
-  fork. On Linux, libkrun is built with `blk,net,gpu` against the tap's
+  fork. On Linux, libkrun is built with `blk,net,gpu,input` against the tap's
   virglrenderer; macOS arm64 builds `blk,net`. It embeds a statically linked
   Rust `krun-init` for the guest architecture, generates the storage and
   overlay ext4 templates at install time, and stages the guest rootfs as
@@ -21,8 +21,8 @@ source rather than upstream binary archives. Three Formulae split the work:
 - `Formula/smolvm-libkrunfw.rb` builds the smol-machines libkrunfw fork,
   including its patched Linux guest kernel, on macOS arm64, Linux arm64, and
   Linux x86_64. The kernel build is slow, so isolating it lets the bottle be
-  reused across `smolvm` rebuilds. On x86_64 the kernel config is amended to
-  enable DRM and virtio-gpu; the pinned arm64 config already enables them.
+  reused across `smolvm` rebuilds. The pinned Linux configurations enable DRM
+  and virtio-gpu.
   On macOS it cross-builds the arm64 Linux kernel and compiles the generated
   bundle into a Mach-O dylib.
 - `Formula/smolvm-virglrenderer.rb` pins upstream virglrenderer for Linux,
@@ -274,6 +274,9 @@ not needed for the CLI build.
 
 ### krun-init is rebuilt and embedded
 
+The guest init build disables Homebrew's host CPU tuning. Libkrun exposes a
+portable CPU to the VM, which can mask instructions available on the host.
+
 libkrun 2 replaces the old C `init.krun` with the Rust `krun-init` crate and
 embeds that ELF in libkrun. Homebrew's Rust does not ship the musl
 standard-library targets, so the Formula builds std from the packaged Rust
@@ -284,10 +287,9 @@ ELF for the guest architecture; it reaches the libkrun build through
 
 The shim drops the C runtime startup objects Rust names on the link line,
 because Homebrew's Rust ships no musl self-contained objects and Zig provides
-its own. The two targets name different objects — x86_64 links static-PIE
-(`rcrt1.o`, `crtbeginS.o`) while aarch64 links non-PIE (`crt1.o`,
-`crtbegin.o`) — so the filter must cover both spellings or the aarch64 link
-fails with `error: failed to open object crt1.o`.
+its own. Rust can request static PIE startup objects (`rcrt1.o`,
+`crtbeginS.o`) or non-PIE startup objects (`crt1.o`, `crtbegin.o`). The filter
+covers both sets.
 
 ### libkrun
 
@@ -346,9 +348,8 @@ guest binaries, and `brew linkage --test` would mistake them for host
 executables. smolvm discovers the tar beside its executable and performs
 content-versioned atomic extraction into the user's cache on first use.
 
-On macOS arm64 the Formula takes the arm64 Linux runtime archive for this
-rootfs because the published v1.3.8 Darwin archive has a truncated tar
-stream.
+On macOS arm64 the Formula takes the arm64 Linux runtime archive for the
+Linux guest rootfs.
 
 ## Remaining binary bootstrap
 
@@ -358,7 +359,7 @@ archive still provides the Alpine guest rootfs and its statically linked
 installation, which is a poor fit for Homebrew's build sandbox; the practical
 fix is upstream publishing a separately checksummed rootfs artifact. Cargo
 crates are locked but not vendored, so first-time source builds need network
-access to crates.io.
+access to crates.io and the pinned libkrun Git dependency for `krun-socket`.
 
 ## Deferred design decisions
 
