@@ -81,6 +81,17 @@ class SmolvmLibkrunfw < Formula
         #define bswap_32(x) __builtin_bswap32(x)
         #define bswap_64(x) __builtin_bswap64(x)
       C
+      # The arm64 KVM relocation generator runs on the macOS host.
+      (host_include/"endian.h").write <<~C
+        #pragma once
+        #include <libkern/OSByteOrder.h>
+        #define le16toh(x) OSSwapLittleToHostInt16(x)
+        #define le32toh(x) OSSwapLittleToHostInt32(x)
+        #define le64toh(x) OSSwapLittleToHostInt64(x)
+        #define be16toh(x) OSSwapBigToHostInt16(x)
+        #define be32toh(x) OSSwapBigToHostInt32(x)
+        #define be64toh(x) OSSwapBigToHostInt64(x)
+      C
       cp musl/"include/elf.h", host_include/"elf.h"
 
       ENV.prepend_path "PATH", formula_opt_bin("aarch64-elf-binutils")
