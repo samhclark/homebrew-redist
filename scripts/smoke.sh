@@ -3,7 +3,8 @@
 # ABOUTME: smolvm: bare guest boot, GPU device nodes, Vulkan, Vulkan compute.
 set -euo pipefail
 
-usage() {
+usage()
+{
   cat >&2 <<'EOS'
 usage: smoke.sh <variant>
 
@@ -35,33 +36,39 @@ then
   SMOLVM_BIN="${prefix}/bin/smolvm"
 fi
 
-fail() {
+fail()
+{
   printf '%s\n' "$*" >&2
   exit 1
 }
 
-require_installed() {
+require_installed()
+{
   test -x "${SMOLVM_BIN}" ||
     fail "smolvm is not installed by Homebrew; run brew install samhclark/redist/smolvm"
 }
 
-require_linux() {
+require_linux()
+{
   [[ "${host_os}" == "Linux" ]] ||
     fail "the $1 smoke test currently supports Linux only"
 }
 
-require_kvm() {
+require_kvm()
+{
   test -c /dev/kvm || fail "/dev/kvm is unavailable"
   test -r /dev/kvm && test -w /dev/kvm ||
     fail "/dev/kvm is not readable and writable by this user"
 }
 
-require_dri() {
+require_dri()
+{
   test -c /dev/dri/renderD128 ||
     fail "/dev/dri/renderD128 is unavailable on the host"
 }
 
-gpu_runtime_check() {
+gpu_runtime_check()
+{
   local libdir
   libdir="$(brew --prefix smolvm)/libexec/lib"
   test -x "${libdir}/virgl_render_server" ||
@@ -77,7 +84,8 @@ PY
 
 # Boots a guest with an isolated temporary HOME/XDG state, echoes the guest
 # output, and requires both a zero exit status and the marker in the output.
-run_guest() {
+run_guest()
+{
   local host_timeout_seconds="$1"
   local marker="$2"
   shift 2
@@ -110,7 +118,8 @@ run_guest() {
     fail "smoke marker ${marker} was not returned by the guest"
 }
 
-preflight() {
+preflight()
+{
   require_installed
   "${SMOLVM_BIN}" --version
   if [[ "${host_os}" == "Linux" ]]
@@ -119,7 +128,8 @@ preflight() {
   fi
 }
 
-smoke_boot() {
+smoke_boot()
+{
   require_installed
   if [[ "${host_os}" == "Linux" ]]
   then
@@ -133,7 +143,8 @@ smoke_boot() {
     -- echo "${marker}"
 }
 
-smoke_gpu() {
+smoke_gpu()
+{
   require_linux gpu
   require_installed
   require_kvm
@@ -147,7 +158,8 @@ smoke_gpu() {
     -- sh -c "test -c /dev/dri/renderD128 && test -c /dev/dri/card0 && echo ${marker}"
 }
 
-smoke_vulkan() {
+smoke_vulkan()
+{
   require_linux vulkan
   require_installed
   require_kvm
@@ -179,7 +191,8 @@ EOS
     -- bash -eu -o pipefail -c "${guest_script}"
 }
 
-smoke_vulkan_compute() {
+smoke_vulkan_compute()
+{
   require_linux vulkan-compute
   require_installed
   require_kvm
