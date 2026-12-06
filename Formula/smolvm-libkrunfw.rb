@@ -19,6 +19,7 @@ class SmolvmLibkrunfw < Formula
   on_macos do
     depends_on "aarch64-elf-binutils" => :build
     depends_on "aarch64-elf-gcc" => :build
+    depends_on "gnu-sed" => :build
     depends_on "make" => :build
     depends_on arch: :arm64
 
@@ -98,6 +99,8 @@ class SmolvmLibkrunfw < Formula
       ENV.prepend_path "PATH", formula_opt_bin("aarch64-elf-gcc")
       ENV.prepend_path "PATH", formula_opt_bin("bison")
       ENV.prepend_path "PATH", formula_opt_bin("flex")
+      # Kbuild uses GNU sed to strip NUL padding from modules.builtin.modinfo.
+      ENV.prepend_path "PATH", formula_opt_libexec("gnu-sed")/"gnubin"
 
       kernel_host_cflags = "-I#{host_include}"
       kernel_make = [
