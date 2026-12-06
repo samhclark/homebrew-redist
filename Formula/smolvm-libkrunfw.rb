@@ -1,18 +1,12 @@
 class SmolvmLibkrunfw < Formula
   desc "Linux guest kernel firmware for smolvm's libkrun"
   homepage "https://github.com/smol-machines/libkrunfw"
-  url "https://github.com/smol-machines/libkrunfw/archive/392573f22f46bb1f2c864476ba3764170fe29507.tar.gz"
+  url "https://github.com/smol-machines/libkrunfw/archive/db0518617a013fa4af34722aaa7268962b31085b.tar.gz"
   version "5.5.0"
-  sha256 "0b1c9cb0e4c01dc9bcdf3c9cec8e32f551e8cc5532d1a086336ffbddb69efbc6"
+  sha256 "df672249c6387df4ed8c743d8145eb93a74340743a6ebba56d2a1bbb89ca9eb2"
   license all_of: ["LGPL-2.1-only", "GPL-2.0-only"]
 
-  bottle do
-    root_url "https://github.com/samhclark/homebrew-redist/releases/download/smolvm-libkrunfw-5.5.0"
-    rebuild 1
-    sha256 cellar: :any_skip_relocation, arm64_tahoe:  "058f0f3c0431c589bbcadc2584d7a551e12059a7f636a192e67d6af8ecb43191"
-    sha256 cellar: :any_skip_relocation, arm64_linux:  "da50024794fe9ef3ac248540a5a73161d34614317ba0771151fe61f33e3bd3f6"
-    sha256 cellar: :any_skip_relocation, x86_64_linux: "5cfe48496379cf33860e05c42bd1f137ededd4f2e4c0b97c340fdaf7186d111d"
-  end
+  revision 1
 
   depends_on "bc" => :build
   depends_on "bison" => :build
@@ -45,8 +39,8 @@ class SmolvmLibkrunfw < Formula
   preserve_rpath
 
   resource "linux-kernel" do
-    url "https://github.com/gregkh/linux/archive/refs/tags/v6.12.91.tar.gz"
-    sha256 "fbfc5216bcf5b17ea6dd2a07608b589e15e6895e38252291ae23221b64336729"
+    url "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.60.tar.xz"
+    sha256 "3c2f44ef6acc021a7ad444d9a2e6ec1ef488ff09368793d0004a6080f69d621e"
   end
 
   resource "pyelftools" do
@@ -91,7 +85,7 @@ class SmolvmLibkrunfw < Formula
     resource("pyelftools").stage pyelftools
     ENV["PYTHONPATH"] = pyelftools
 
-    linux_kernel = buildpath/"linux-6.12.91"
+    linux_kernel = buildpath/"linux-6.18.60"
     system "tar", "-xf", resource("linux-kernel").cached_download
     apply_kernel_patches(linux_kernel)
     patch_kernel_host_tools(linux_kernel)
@@ -145,17 +139,7 @@ class SmolvmLibkrunfw < Formula
   def install_linux
     pyelftools = buildpath/"pyelftools"
     resource("pyelftools").stage pyelftools
-    inreplace "Makefile",
-              "KERNEL_TARBALL = tarballs/$(KERNEL_VERSION).tar.xz",
-              "KERNEL_TARBALL = tarballs/$(KERNEL_VERSION).tar.gz"
-
-    if Hardware::CPU.intel?
-      inreplace "config-libkrunfw_x86_64",
-                "# CONFIG_DRM is not set",
-                "CONFIG_DRM=y\nCONFIG_DRM_VIRTIO_GPU=y"
-    end
-
-    kernel_tarball = buildpath/"tarballs/linux-6.12.91.tar.gz"
+    kernel_tarball = buildpath/"tarballs/linux-6.18.60.tar.xz"
     kernel_tarball.dirname.mkpath
     cp resource("linux-kernel").cached_download, kernel_tarball
 

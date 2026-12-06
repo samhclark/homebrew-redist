@@ -1,17 +1,9 @@
 class Smolvm < Formula
   desc "OCI-native microVM runtime for hardware-isolated local execution"
   homepage "https://github.com/smol-machines/smolvm"
-  url "https://github.com/smol-machines/smolvm/archive/refs/tags/v1.3.8.tar.gz"
-  sha256 "3e5904cb16cbb363531107d7f8872cc770e2368a1ebcbfe4d63b92517594c877"
+  url "https://github.com/smol-machines/smolvm/archive/refs/tags/v1.39.6.tar.gz"
+  sha256 "b0558b4c1537c483b952052aee18daec0e61b5d8e2de36b51ac1d305465bad3e"
   license all_of: ["Apache-2.0", "LGPL-2.1-only", "GPL-2.0-only"]
-
-  bottle do
-    root_url "https://github.com/samhclark/homebrew-redist/releases/download/smolvm-1.3.8"
-    rebuild 1
-    sha256               arm64_tahoe:  "6bf8eb7af031f6a4e941acc1a4667b38a3518c6f0956be2eb6ac442f03ac9bac"
-    sha256 cellar: :any, arm64_linux:  "a364a8c402836319a4b69aa3d22be137fcedda2b9f9cfcc1f94b80af698d550e"
-    sha256 cellar: :any, x86_64_linux: "944aaa7939133446a94c8f4e75870ca6e04387f2af482a537fa8d5055361b778"
-  end
 
   depends_on "e2fsprogs" => :build
   depends_on "pkgconf" => :build
@@ -34,25 +26,24 @@ class Smolvm < Formula
   preserve_rpath
 
   resource "libkrun" do
-    url "https://github.com/smol-machines/libkrun/archive/f11d9dc75c6d050ed6d81ea5fd86910256862546.tar.gz"
-    sha256 "fcc637d752cfd9eec4d5eadedb1bfc7c80ddb31329f158cca11e906c946331ee"
+    url "https://github.com/smol-machines/libkrun/archive/dab2fe91519a3f671bca821f9327b08da1d06e20.tar.gz"
+    sha256 "084bf62fda5cdb00b766f0c01d23bdc4e0eb270d7ecbc05f4a1fde46a88df7d5"
   end
 
   resource "runtime" do
     on_macos do
-      # The v1.3.8 Darwin archive has a truncated tar stream. This Formula only
-      # consumes the arm64 Linux guest rootfs from the runtime archive on macOS.
-      url "https://github.com/smol-machines/smolvm/releases/download/v1.3.8/smolvm-1.3.8-linux-arm64.tar.gz"
-      sha256 "55a6ef346b4d1c5e1031fa291197be929ba7646d4cb07b47de4577ad07ae2073"
+      # The macOS host uses an arm64 Linux guest rootfs.
+      url "https://github.com/smol-machines/smolvm/releases/download/v1.39.6/smolvm-1.39.6-linux-arm64.tar.gz"
+      sha256 "672cbfa0c801da9568b3667eb30485e27730e6b91f68002d0f46e4307287d16a"
     end
     on_linux do
       on_arm do
-        url "https://github.com/smol-machines/smolvm/releases/download/v1.3.8/smolvm-1.3.8-linux-arm64.tar.gz"
-        sha256 "55a6ef346b4d1c5e1031fa291197be929ba7646d4cb07b47de4577ad07ae2073"
+        url "https://github.com/smol-machines/smolvm/releases/download/v1.39.6/smolvm-1.39.6-linux-arm64.tar.gz"
+        sha256 "672cbfa0c801da9568b3667eb30485e27730e6b91f68002d0f46e4307287d16a"
       end
       on_intel do
-        url "https://github.com/smol-machines/smolvm/releases/download/v1.3.8/smolvm-1.3.8-linux-x86_64.tar.gz"
-        sha256 "9c784fa666e2bb39c3bf9d81dfee4d50bba11a0a654b80b8556c8103a9e58979"
+        url "https://github.com/smol-machines/smolvm/releases/download/v1.39.6/smolvm-1.39.6-linux-x86_64.tar.gz"
+        sha256 "1beaa000e05163f2f4b17740f09ecd4108f39c367f99920838ea2411157c0572"
       end
     end
   end
@@ -61,6 +52,12 @@ class Smolvm < Formula
     resource_root = buildpath.parent
     resource("libkrun").stage resource_root/"libkrun"
     resource("runtime").stage resource_root/"runtime"
+
+    # This libkrun commit added krun-vmm dependencies without updating the lockfile.
+    # Both versions are already pinned in the lockfile.
+    inreplace resource_root/"libkrun/Cargo.lock",
+              %Q(\n "serde_json",\n "tdx",\n "vm-memory",),
+              %Q(\n "serde_json",\n "sha2",\n "tdx",\n "tempfile",\n "vm-memory",)
 
     libdir = libexec/"lib"
     libdir.mkpath
@@ -148,7 +145,8 @@ class Smolvm < Formula
         [Fiddle::TYPE_LONG_LONG],
         Fiddle::TYPE_INT,
       )
-      assert_equal 1, has_feature.call(2)
+      assert_equal 1, has_feature.call(2) # KRUN_FEATURE_GPU
+      assert_equal 1, has_feature.call(4) # KRUN_FEATURE_INPUT
     else
       libkrunfw = libexec/"lib/libkrunfw.5.dylib"
       assert_predicate libkrunfw, :symlink?
@@ -188,7 +186,8 @@ class Smolvm < Formula
     linker_env = "CARGO_TARGET_#{rust_target.upcase.tr("-", "_")}_LINKER"
     ENV["ZIG_GLOBAL_CACHE_DIR"] = buildpath.parent/"zig-global-cache"
     ENV["ZIG_LOCAL_CACHE_DIR"] = buildpath.parent/"zig-local-cache"
-    with_env("RUSTC_BOOTSTRAP" => "1", linker_env => linker) do
+    # The VMM exposes a baseline guest CPU even when Homebrew tunes for the host.
+    with_env("HOMEBREW_RUSTFLAGS" => nil, "RUSTC_BOOTSTRAP" => "1", linker_env => linker) do
       cd libkrun do
         system "cargo", "build", "--release", "--locked", "-Z", "build-std=std,panic_abort",
                         "--target", rust_target, "--target-dir", target_dir, "-p", "krun-init"
@@ -214,7 +213,7 @@ class Smolvm < Formula
       ENV.prepend_path "LIBRARY_PATH", virglrenderer.opt_lib
       build_env["LIBCLANG_PATH"] = formula_opt_lib("llvm")
       build_env["RUSTFLAGS"] = [ENV["RUSTFLAGS"], "-C relro-level=partial"].compact.join(" ")
-      features += ",gpu"
+      features += ",gpu,input"
     end
 
     with_env(build_env) do
