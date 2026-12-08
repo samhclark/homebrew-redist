@@ -130,7 +130,40 @@ jobs:
         run: brew test-bot --only-tap-syntax
 
       - name: Build and test ${{ matrix.formulae }}
-        run: brew test-bot --only-formulae --testing-formulae=${{ matrix.formulae }} --fail-fast
+        env:
+          FORMULAE: ${{ matrix.formulae }}
+        shell: bash
+        run: |
+          remaining=()
+          IFS=, read -r -a formulae <<< "$FORMULAE"
+          for formula in "${formulae[@]}"; do
+            if [[ "$formula" != tinfoil-proxy ]]; then
+              remaining+=("$formula")
+            fi
+          done
+          if [[ "${#remaining[@]}" -gt 0 ]]; then
+            selected="$(IFS=,; printf '%s' "${remaining[*]}")"
+            brew test-bot --only-formulae --testing-formulae="$selected" --fail-fast
+          fi
+
+      # Electron uses the host desktop libraries, which test-bot's linkage
+      # check rejects. The formula test runs Electron to check runtime loading.
+      - name: Build, bottle and test Tinfoil Proxy
+        if: contains(format(',{0},', matrix.formulae), ',tinfoil-proxy,')
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2t64 libcups2t64 libgbm1 libgtk-3-0t64 libnss3 libudev1 libxkbcommon0
+
+          formula="samhclark/redist/tinfoil-proxy"
+          brew install --build-bottle "$formula"
+          brew audit --strict --formula "$formula"
+          read -r _ version <<< "$(brew list --versions "$formula")"
+          brew bottle --json --root-url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/tinfoil-proxy-$version" "$formula"
+          brew uninstall "$formula"
+          brew install ./tinfoil-proxy--*.bottle*.tar.gz
+          brew test "$formula"
 
       # test-bot ignores build failures for formulae without a published
       # bottle at the current version, so a green step does not prove every
