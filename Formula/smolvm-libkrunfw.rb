@@ -1,12 +1,12 @@
 class SmolvmLibkrunfw < Formula
   desc "Linux guest kernel firmware for smolvm's libkrun"
   homepage "https://github.com/smol-machines/libkrunfw"
-  url "https://github.com/smol-machines/libkrunfw/archive/db0518617a013fa4af34722aaa7268962b31085b.tar.gz"
+  url "https://github.com/smol-machines/libkrunfw/archive/0183e7ed19c0da6c6814ff293ec257611fdb45d9.tar.gz"
   version "5.5.0"
-  sha256 "df672249c6387df4ed8c743d8145eb93a74340743a6ebba56d2a1bbb89ca9eb2"
+  sha256 "63a5485016fca61d66880ede783a71b9c4d466f04e7537dfbe94b2c1bb5a568f"
   license all_of: ["LGPL-2.1-only", "GPL-2.0-only"]
 
-  revision 1
+  revision 2
 
   depends_on "bc" => :build
   depends_on "bison" => :build
@@ -41,8 +41,8 @@ class SmolvmLibkrunfw < Formula
   preserve_rpath
 
   resource "linux-kernel" do
-    url "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.60.tar.xz"
-    sha256 "3c2f44ef6acc021a7ad444d9a2e6ec1ef488ff09368793d0004a6080f69d621e"
+    url "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.67.tar.xz"
+    sha256 "5101aecb9198c8153f6915b5f5186333b8e5f01b7f19ae465f39c14dc3a0a54c"
   end
 
   resource "pyelftools" do
@@ -59,7 +59,7 @@ class SmolvmLibkrunfw < Formula
       resource("pyelftools").stage pyelftools
       ENV["PYTHONPATH"] = pyelftools
 
-      linux_kernel = buildpath/"linux-6.18.60"
+      linux_kernel = buildpath/"linux-6.18.67"
       system "tar", "-xf", resource("linux-kernel").cached_download
 
       patch = formula_opt_bin("gpatch")/"gpatch"
@@ -134,7 +134,7 @@ class SmolvmLibkrunfw < Formula
     else
       pyelftools = buildpath/"pyelftools"
       resource("pyelftools").stage pyelftools
-      kernel_tarball = buildpath/"tarballs/linux-6.18.60.tar.xz"
+      kernel_tarball = buildpath/"tarballs/linux-6.18.67.tar.xz"
       kernel_tarball.dirname.mkpath
       cp resource("linux-kernel").cached_download, kernel_tarball
 

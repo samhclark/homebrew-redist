@@ -1,8 +1,8 @@
 class Smolvm < Formula
   desc "OCI-native microVM runtime for hardware-isolated local execution"
   homepage "https://github.com/smol-machines/smolvm"
-  url "https://github.com/smol-machines/smolvm/archive/refs/tags/v1.39.6.tar.gz"
-  sha256 "b0558b4c1537c483b952052aee18daec0e61b5d8e2de36b51ac1d305465bad3e"
+  url "https://github.com/smol-machines/smolvm/archive/refs/tags/v1.45.1.tar.gz"
+  sha256 "5a8e44505b24d075e1dd7e48905460ffa9855ac4d7e49acf2a004142d96d1846"
   license all_of: ["Apache-2.0", "LGPL-2.1-only", "GPL-2.0-only"]
 
   depends_on "e2fsprogs" => :build
@@ -26,24 +26,24 @@ class Smolvm < Formula
   preserve_rpath
 
   resource "libkrun" do
-    url "https://github.com/smol-machines/libkrun/archive/dab2fe91519a3f671bca821f9327b08da1d06e20.tar.gz"
-    sha256 "084bf62fda5cdb00b766f0c01d23bdc4e0eb270d7ecbc05f4a1fde46a88df7d5"
+    url "https://github.com/smol-machines/libkrun/archive/4cdfc890d574a202821d7ce79809ef55247ec479.tar.gz"
+    sha256 "a2635ebc421b34165905801ba488ebbaacc1e87b5403d96d2553e596748e0c0c"
   end
 
   resource "runtime" do
     on_macos do
       # The macOS host uses an arm64 Linux guest rootfs.
-      url "https://github.com/smol-machines/smolvm/releases/download/v1.39.6/smolvm-1.39.6-linux-arm64.tar.gz"
-      sha256 "672cbfa0c801da9568b3667eb30485e27730e6b91f68002d0f46e4307287d16a"
+      url "https://github.com/smol-machines/smolvm/releases/download/v1.45.1/smolvm-1.45.1-linux-arm64.tar.gz"
+      sha256 "f8f453c5aebadf64f65b533ff0657cae81c5dcf41e998ee852d9720c2763491b"
     end
     on_linux do
       on_arm do
-        url "https://github.com/smol-machines/smolvm/releases/download/v1.39.6/smolvm-1.39.6-linux-arm64.tar.gz"
-        sha256 "672cbfa0c801da9568b3667eb30485e27730e6b91f68002d0f46e4307287d16a"
+        url "https://github.com/smol-machines/smolvm/releases/download/v1.45.1/smolvm-1.45.1-linux-arm64.tar.gz"
+        sha256 "f8f453c5aebadf64f65b533ff0657cae81c5dcf41e998ee852d9720c2763491b"
       end
       on_intel do
-        url "https://github.com/smol-machines/smolvm/releases/download/v1.39.6/smolvm-1.39.6-linux-x86_64.tar.gz"
-        sha256 "1beaa000e05163f2f4b17740f09ecd4108f39c367f99920838ea2411157c0572"
+        url "https://github.com/smol-machines/smolvm/releases/download/v1.45.1/smolvm-1.45.1-linux-x86_64.tar.gz"
+        sha256 "358ec05f60c112beecfa13fa715eaedb638c5f9c2556b18f9c1f417e84d76999"
       end
     end
   end
@@ -53,7 +53,7 @@ class Smolvm < Formula
     resource("libkrun").stage resource_root/"libkrun"
     resource("runtime").stage resource_root/"runtime"
 
-    # This libkrun commit added krun-vmm dependencies without updating the lockfile.
+    # The pinned libkrun lockfile is missing two krun-vmm dev-dependency entries.
     # Both versions are already pinned in the lockfile.
     inreplace resource_root/"libkrun/Cargo.lock",
               %Q(\n "serde_json",\n "tdx",\n "vm-memory",),
