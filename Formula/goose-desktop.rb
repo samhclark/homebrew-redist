@@ -54,7 +54,7 @@ class GooseDesktop < Formula
     assert_predicate libexec/"resources/app.asar", :file?
     assert_predicate libexec/"resources/images/icon.png", :file?
     electron = libexec/"Goose"
-    assert_equal electron, (bin/"goose-desktop").realpath
+    assert_equal electron.realpath, (bin/"goose-desktop").realpath
     # ldd on the launcher symlink can resolve $ORIGIN relative to bin.
     refute_match "not found", shell_output("ldd #{electron}")
     assert_match version.to_s, shell_output("#{libexec}/resources/bin/goose --version")
