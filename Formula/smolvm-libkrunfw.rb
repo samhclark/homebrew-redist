@@ -8,6 +8,14 @@ class SmolvmLibkrunfw < Formula
 
   revision 2
 
+  bottle do
+    root_url "https://github.com/samhclark/homebrew-redist/releases/download/smolvm-libkrunfw-5.5.0_2"
+    rebuild 1
+    sha256 cellar: :any_skip_relocation, arm64_tahoe:  "e0e283f77020dbbc8087ec110f301a5bbac93dcce95957e9f78df3db6f1ed59c"
+    sha256 cellar: :any_skip_relocation, arm64_linux:  "6ca47c39d70bc1cf930f8326ef64459c16718e96f091c31c42f504cb8593be8b"
+    sha256 cellar: :any_skip_relocation, x86_64_linux: "4d277e339ebd767c761339ff2bd1fa167ec3a375521324bec05e630a0287d587"
+  end
+
   depends_on "bc" => :build
   depends_on "bison" => :build
   depends_on "cpio" => :build
