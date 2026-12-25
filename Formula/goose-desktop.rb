@@ -1,8 +1,8 @@
 class GooseDesktop < Formula
   desc "Desktop app for the Goose AI agent"
   homepage "https://github.com/aaif-goose/goose"
-  url "https://github.com/aaif-goose/goose/releases/download/v1.64.0/goose-source-v1.64.0.tar.gz"
-  sha256 "2a038a5bce12ae6763e2a59ec4a37942ae6097759b85b9f7a7c478c075ac5c92"
+  url "https://github.com/aaif-goose/goose/archive/refs/tags/v1.64.0.tar.gz"
+  sha256 "31f1cc2fc33ab03f907f37531977ed89ab7006b0245babf9e134b6923ee95156"
   license "Apache-2.0"
 
   depends_on "cmake" => :build
