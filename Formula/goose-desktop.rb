@@ -5,6 +5,13 @@ class GooseDesktop < Formula
   sha256 "31f1cc2fc33ab03f907f37531977ed89ab7006b0245babf9e134b6923ee95156"
   license "Apache-2.0"
 
+  bottle do
+    root_url "https://github.com/samhclark/homebrew-redist/releases/download/goose-desktop-1.64.0"
+    rebuild 1
+    sha256 cellar: :any, arm64_linux:  "de0f7cab55f7b80c45dc0d11d985ec7525f334119ab00ceab872c49d85441271"
+    sha256 cellar: :any, x86_64_linux: "8da0c7c73e0192928370504d32b6d5f47e3dce758c8bf54dfe4119125a77fccb"
+  end
+
   depends_on "cmake" => :build
   depends_on "llvm" => :build
   depends_on "node@24" => :build
